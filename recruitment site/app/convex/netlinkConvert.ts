@@ -8,6 +8,7 @@ import type { Id } from "./_generated/dataModel";
 import pdfMake from "pdfmake";
 import type { Content, TDocumentDefinitions } from "pdfmake/interfaces";
 import { extractResumeText } from "./resumeExtraction";
+import { makeNameRedactor } from "./redactName";
 
 // Roboto font, embedded as base64 (same approach as NETLINK_LOGO_BASE64
 // below) so pdfmake never needs to read a font file off disk — Convex's
@@ -178,6 +179,8 @@ Return ONLY a JSON object with keys:
   For a work-experience-style section without tables: each job is one "entry" item (its company/title/dates line) immediately followed by that job's "bullet" items, then the next job's "entry" item, and so on. Same pattern for education entries.
   For a flat-list section (Skills, Certifications, Awards, Languages, etc.) that is NOT a "[TABLE]" block: use one "bullet" item per individual entry, preserving each keyword/item exactly as the resume lists it. Do not merge or drop individual skills, certifications, or achievements.
 
+Anywhere the candidate's own name appears inside a section (for example a closing "Declaration" that ends with their name, or a "Name:" line), keep the sentence but write the candidate's initials instead of their name. "fullName" above must still be the real full name.
+
 Do not include any section, or any item within a kept section, that is purely personal contact information: full mailing address, phone number, personal email address, or LinkedIn/GitHub/portfolio links. If a section mixes contact details with other content (e.g. a header block with both an address and a summary paragraph), drop only the contact-detail lines and keep the rest exactly as written.
 
 Do not invent content that is not in the source text.
@@ -215,6 +218,24 @@ The resume may be long, with many entries (e.g. a long work history with many ro
     }
     const fullName = extracted.fullName || info.name;
     const initials = computeInitials(fullName);
+
+    // The Netlink format shows only initials: replace the candidate's name anywhere it survived
+    // (most often a "Declaration ... (Full Name)" or "Name: ..." line at the end of the resume).
+    const redact = makeNameRedactor([extracted.fullName, info.name].filter(Boolean), initials);
+    extracted.sections = (extracted.sections ?? []).map((section) => ({
+      heading: redact(section.heading ?? ""),
+      items: (section.items ?? []).map((item) =>
+        item.kind === "table"
+          ? {
+              kind: "table" as const,
+              table: {
+                headers: item.table.headers ? item.table.headers.map((h) => redact(String(h ?? ""))) : null,
+                rows: (item.table.rows ?? []).map((row) => row.map((cell) => redact(String(cell ?? "")))),
+              },
+            }
+          : { ...item, text: redact(item.text ?? "") },
+      ),
+    }));
 
     const content: Content[] = [
       {
