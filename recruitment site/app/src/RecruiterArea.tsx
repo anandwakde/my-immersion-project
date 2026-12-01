@@ -9,6 +9,7 @@ import { RecruiterDashboard } from "@/RecruiterDashboard";
 import { ApplicationsList } from "@/ApplicationsList";
 import { CandidateProfilePage } from "@/CandidateProfilePage";
 import { EmailLog } from "@/EmailLog";
+import { TrackerBoard, TrackerJob } from "@/Tracker";
 import { navigate } from "@/lib/router";
 import { Link } from "@/lib/Link";
 
@@ -22,10 +23,13 @@ import { Link } from "@/lib/Link";
 //   /recruiter/candidates/:candidateId          Candidate profile
 //   /recruiter/applications[?view=…&job=…]      Filtered list of applications
 //   /recruiter/emails                           Email log
+//   /recruiter/tracker[?view=…&client=…&owner=…] Requirement tracker
+//   /recruiter/tracker/:jobId                   One requirement's tracking
 
 const TABS = [
   { href: "/recruiter", label: "Dashboard" },
   { href: "/recruiter/post", label: "Post a Job" },
+  { href: "/recruiter/tracker", label: "Tracker" },
   { href: "/recruiter/jobs", label: "All Jobs" },
   { href: "/recruiter/candidates", label: "Candidates" },
   { href: "/recruiter/applications", label: "Applications" },
@@ -35,6 +39,7 @@ const TABS = [
 function activeTab(pathname: string): string {
   if (pathname.startsWith("/recruiter/jobs")) return "/recruiter/jobs";
   if (pathname.startsWith("/recruiter/candidates")) return "/recruiter/candidates";
+  if (pathname.startsWith("/recruiter/tracker")) return "/recruiter/tracker";
   return TABS.some((t) => t.href === pathname) ? pathname : "/recruiter";
 }
 
@@ -89,6 +94,9 @@ function Screen({ pathname }: { pathname: string }) {
   if (pathname === "/recruiter/candidates") return <CandidateSearch />;
   if (pathname === "/recruiter/applications") return <ApplicationsList />;
   if (pathname === "/recruiter/emails") return <EmailLog />;
+  if (pathname === "/recruiter/tracker") return <TrackerBoard />;
+  const trackerMatch = pathname.match(/^\/recruiter\/tracker\/([^/]+)$/);
+  if (trackerMatch) return <TrackerJob key={pathname} jobId={trackerMatch[1]} />;
   const candidateMatch = pathname.match(/^\/recruiter\/candidates\/([^/]+)$/);
   if (candidateMatch) return <CandidateProfilePage key={pathname} candidateId={candidateMatch[1]} />;
 

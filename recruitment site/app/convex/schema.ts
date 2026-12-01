@@ -2,6 +2,28 @@ import { defineSchema, defineTable } from "convex/server";
 import { authTables } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 
+export const REQ_STATUSES = [
+  "new",
+  "working",
+  "submitted",
+  "interviewing",
+  "on_hold",
+  "filled",
+  "closed",
+  "cancelled",
+] as const;
+export type ReqStatus = (typeof REQ_STATUSES)[number];
+export const reqStatusValidator = v.union(
+  v.literal("new"),
+  v.literal("working"),
+  v.literal("submitted"),
+  v.literal("interviewing"),
+  v.literal("on_hold"),
+  v.literal("filled"),
+  v.literal("closed"),
+  v.literal("cancelled"),
+);
+
 export default defineSchema({
   ...authTables,
 
@@ -24,6 +46,20 @@ export default defineSchema({
     // requirements were generated; cleared when requirements are saved or
     // re-analyzed.
     requirementsStale: v.optional(v.boolean()),
+    // Requirement tracker (see tracker.ts). Separate from `status`, which is
+    // only about who can see the job on the website. Absent on jobs created
+    // before the tracker shipped — tracker.ts derives a default for those.
+    clientId: v.optional(v.id("clients")),
+    reqStatus: v.optional(reqStatusValidator),
+    ownerId: v.optional(v.id("users")),
+    followUpDate: v.optional(v.string()), // "YYYY-MM-DD"
+    receivedOn: v.optional(v.string()), // "YYYY-MM-DD", the day the client sent it
+    positions: v.optional(v.number()),
+    priority: v.optional(v.union(v.literal("high"), v.literal("normal"))),
+    trackerUpdatedAt: v.optional(v.number()),
+    // The followUpDate a reminder was already sent for, so the daily sweep
+    // never reminds twice about the same date.
+    followUpRemindedFor: v.optional(v.string()),
   })
     .index("by_slug", ["slug"])
     .index("by_createdBy", ["createdBy"]),
@@ -128,6 +164,13 @@ export default defineSchema({
     // replace the earlier invite instead of adding a second event.
     interviewSequence: v.optional(v.number()),
     hiredAt: v.optional(v.number()),
+    // Requirement tracker: the day this candidate was sent to the client, and
+    // the client's answer when it came by email rather than through the
+    // client review link (that one is stored in clientStatus).
+    submittedOn: v.optional(v.string()), // "YYYY-MM-DD"
+    submissionResponse: v.optional(v.union(v.literal("shortlisted"), v.literal("rejected"))),
+    // Added by a recruiter via "Log a candidate sent", not applied themselves.
+    addedByRecruiter: v.optional(v.boolean()),
   })
     .index("by_jobId", ["jobId"])
     .index("by_candidateId", ["candidateId"])
@@ -247,6 +290,22 @@ export default defineSchema({
     attempts: v.number(),
     createdAt: v.number(),
   }).index("by_email_and_createdAt", ["email", "createdAt"]),
+
+  // Clients who send requirements (one per company).
+  clients: defineTable({
+    name: v.string(),
+    nameKey: v.string(), // lowercased, single-spaced — for de-duplication
+    createdAt: v.number(),
+  }).index("by_nameKey", ["nameKey"]),
+
+  // Requirement tracker history: status changes, notes, candidates sent.
+  jobActivity: defineTable({
+    jobId: v.id("jobs"),
+    userId: v.optional(v.id("users")), // absent = done by the system
+    kind: v.union(v.literal("change"), v.literal("note"), v.literal("submission")),
+    text: v.string(),
+    createdAt: v.number(),
+  }).index("by_jobId_and_createdAt", ["jobId", "createdAt"]),
 
   candidateSessions: defineTable({
     candidateId: v.id("candidates"),

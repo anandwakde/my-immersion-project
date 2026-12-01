@@ -35,6 +35,9 @@ export const create = mutation({
       status: "published",
       slug,
       createdBy: userId,
+      reqStatus: "new",
+      receivedOn: new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10), // India date
+      trackerUpdatedAt: Date.now(),
     });
     return { jobId, slug };
   },
@@ -301,6 +304,14 @@ export const remove = mutation({
         await ctx.db.delete("stageHistory", entry._id);
       }
       await ctx.db.delete("applications", application._id);
+    }
+
+    const activity = await ctx.db
+      .query("jobActivity")
+      .withIndex("by_jobId_and_createdAt", (q) => q.eq("jobId", args.jobId))
+      .collect();
+    for (const entry of activity) {
+      await ctx.db.delete("jobActivity", entry._id);
     }
 
     await ctx.db.delete("jobs", args.jobId);

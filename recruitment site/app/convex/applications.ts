@@ -8,12 +8,12 @@ import { buildSearchText } from "./candidates";
 import { escapeHtml, layout, queueEmail, siteUrl } from "./email";
 import { jobOwnerEmail, notifyRecruiters } from "./notifications";
 
-const ALLOWED_RESUME_TYPES = [
+export const ALLOWED_RESUME_TYPES = [
   "application/pdf",
   "application/msword",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 ];
-const MAX_RESUME_BYTES = 5 * 1024 * 1024;
+export const MAX_RESUME_BYTES = 5 * 1024 * 1024;
 
 // Merges in the referenced candidate's contact fields for the frontend,
 // which still reads name/email/phone/linkedin directly on the application

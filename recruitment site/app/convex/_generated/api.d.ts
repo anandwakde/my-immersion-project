@@ -14,6 +14,7 @@ import type * as auth from "../auth.js";
 import type * as candidateParser from "../candidateParser.js";
 import type * as candidateProfile from "../candidateProfile.js";
 import type * as candidates from "../candidates.js";
+import type * as crons from "../crons.js";
 import type * as dashboard from "../dashboard.js";
 import type * as email from "../email.js";
 import type * as http from "../http.js";
@@ -31,6 +32,7 @@ import type * as recruiterAuth from "../recruiterAuth.js";
 import type * as redactName from "../redactName.js";
 import type * as resumeExtraction from "../resumeExtraction.js";
 import type * as shareLinks from "../shareLinks.js";
+import type * as tracker from "../tracker.js";
 
 import type {
   ApiFromModules,
@@ -45,6 +47,7 @@ declare const fullApi: ApiFromModules<{
   candidateParser: typeof candidateParser;
   candidateProfile: typeof candidateProfile;
   candidates: typeof candidates;
+  crons: typeof crons;
   dashboard: typeof dashboard;
   email: typeof email;
   http: typeof http;
@@ -62,6 +65,7 @@ declare const fullApi: ApiFromModules<{
   redactName: typeof redactName;
   resumeExtraction: typeof resumeExtraction;
   shareLinks: typeof shareLinks;
+  tracker: typeof tracker;
 }>;
 
 /**
