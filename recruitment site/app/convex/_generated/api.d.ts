@@ -28,6 +28,7 @@ import type * as netlinkConvert from "../netlinkConvert.js";
 import type * as notifications from "../notifications.js";
 import type * as portal from "../portal.js";
 import type * as recruiterAuth from "../recruiterAuth.js";
+import type * as redactName from "../redactName.js";
 import type * as resumeExtraction from "../resumeExtraction.js";
 import type * as shareLinks from "../shareLinks.js";
 
@@ -58,6 +59,7 @@ declare const fullApi: ApiFromModules<{
   notifications: typeof notifications;
   portal: typeof portal;
   recruiterAuth: typeof recruiterAuth;
+  redactName: typeof redactName;
   resumeExtraction: typeof resumeExtraction;
   shareLinks: typeof shareLinks;
 }>;
