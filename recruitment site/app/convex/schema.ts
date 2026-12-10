@@ -217,6 +217,8 @@ export default defineSchema({
     email: v.string(),
     status: v.union(v.literal("pending"), v.literal("approved"), v.literal("rejected")),
     approvalToken: v.string(),
+    // When the current approvalToken was issued; missing = issued at createdAt.
+    approvalTokenIssuedAt: v.optional(v.number()),
     createdAt: v.number(),
     respondedAt: v.optional(v.number()),
   })

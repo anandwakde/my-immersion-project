@@ -1,32 +1,13 @@
 import { v } from "convex/values";
-import { env, internalAction, internalMutation, query } from "./_generated/server";
+import { env, internalAction, internalMutation } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { escapeHtml, layout, queueEmail, siteUrl } from "./email";
-
-// Checked by the sign-up form before it submits, so a recruiter who already
-// has an account gets a specific "already registered — sign in instead"
-// message. Convex Auth's own duplicate-account error is a plain Error whose
-// message is hidden on production, so it can't be told apart from other
-// failures on the client (see src/lib/authErrors.ts). Trade-off: this lets
-// anyone check whether an email has a recruiter account; acceptable for an
-// internal, admin-approved recruiter portal.
-export const isEmailRegistered = query({
-  args: { email: v.string() },
-  returns: v.boolean(),
-  handler: async (ctx, args) => {
-    const account = await ctx.db
-      .query("authAccounts")
-      .withIndex("providerAndAccountId", (q) =>
-        q.eq("provider", "password").eq("providerAccountId", args.email.trim()),
-      )
-      .unique();
-    return account !== null;
-  },
-});
 
 // Called from auth.ts's afterUserCreatedOrUpdated callback right after a new
 // recruiter account is created. Emails the admin a one-click approve link;
 // the recruiter has no working session until that link is used.
+const APPROVAL_LINK_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
 export const sendApprovalEmail = internalAction({
   args: { recruiterEmail: v.string(), approvalToken: v.string() },
   handler: async (ctx, args) => {
@@ -65,6 +46,20 @@ export const approveByToken = internalMutation({
     }
     if (profile.status === "approved") {
       return { ok: true as const, message: `${profile.email} is already approved.` };
+    }
+    // Links expire so an old email sitting in an inbox can't be used later.
+    // An expired link isn't a dead end: a fresh one goes to the admin.
+    if (Date.now() - (profile.approvalTokenIssuedAt ?? profile.createdAt) > APPROVAL_LINK_MAX_AGE_MS) {
+      const approvalToken = crypto.randomUUID();
+      await ctx.db.patch(profile._id, { approvalToken, approvalTokenIssuedAt: Date.now() });
+      await ctx.scheduler.runAfter(0, internal.recruiterAuth.sendApprovalEmail, {
+        recruiterEmail: profile.email,
+        approvalToken,
+      });
+      return {
+        ok: false as const,
+        message: "This approval link has expired. A fresh one has just been emailed to the admin address.",
+      };
     }
     await ctx.db.patch(profile._id, { status: "approved", respondedAt: Date.now() });
     await queueEmail(ctx, {

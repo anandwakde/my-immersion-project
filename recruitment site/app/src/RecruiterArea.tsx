@@ -11,6 +11,7 @@ import { CandidateProfilePage } from "@/CandidateProfilePage";
 import { EmailLog } from "@/EmailLog";
 import { TrackerBoard, TrackerJob } from "@/Tracker";
 import { navigate } from "@/lib/router";
+import { jobLabel } from "@/lib/jobLabel";
 import { Link } from "@/lib/Link";
 
 // Every recruiter screen has its own address under /recruiter:
@@ -78,7 +79,7 @@ function JobRoute({ jobId }: { jobId: string }) {
   const job = useQuery(api.jobs.get, { jobId });
   if (job === undefined) return <p className="mt-6 text-sm text-muted-foreground">Loading...</p>;
   if (job === null) return <NotFound message="This job couldn't be found — it may have been deleted." />;
-  return <JobApplications jobId={job._id} jobTitle={job.title} onBack={() => navigate("/recruiter/jobs")} />;
+  return <JobApplications jobId={job._id} jobTitle={jobLabel(job)} onBack={() => navigate("/recruiter/jobs")} />;
 }
 
 function ApplicationRoute({ jobId, applicationId }: { jobId: string; applicationId: string }) {

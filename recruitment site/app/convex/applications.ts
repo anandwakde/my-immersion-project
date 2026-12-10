@@ -7,6 +7,7 @@ import { resolveRejected } from "./applicationStage";
 import { buildSearchText } from "./candidates";
 import { escapeHtml, layout, queueEmail, siteUrl } from "./email";
 import { jobOwnerEmail, notifyRecruiters } from "./notifications";
+import { jobDisplayTitle } from "./jobs";
 
 export const ALLOWED_RESUME_TYPES = [
   "application/pdf",
@@ -183,7 +184,7 @@ export const get = query({
       ? await ctx.storage.getUrl(application.netlinkResumeStorageId)
       : null;
     const job = await ctx.db.get("jobs", application.jobId);
-    return { ...enriched, resumeUrl, netlinkResumeUrl, jobTitle: job?.title ?? "Unknown role" };
+    return { ...enriched, resumeUrl, netlinkResumeUrl, jobTitle: job ? await jobDisplayTitle(ctx, job) : "Unknown role" };
   },
 });
 

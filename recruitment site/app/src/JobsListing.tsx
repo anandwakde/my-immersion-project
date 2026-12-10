@@ -1,9 +1,9 @@
 import { useQuery } from "convex/react";
 import { useMemo, useState } from "react";
 import { api } from "../convex/_generated/api";
-import { Doc } from "../convex/_generated/dataModel";
+import type { FunctionReturnType } from "convex/server";
 
-function JobCard({ job, index }: { job: Doc<"jobs">; index: number }) {
+function JobCard({ job, index }: { job: FunctionReturnType<typeof api.jobs.listPublished>[number]; index: number }) {
   return (
     <a
       href={`/jobs/${job.slug}`}
@@ -120,15 +120,7 @@ export function JobsListing({ onRecruiterClick }: { onRecruiterClick: () => void
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onRecruiterClick}
-            className="animate-fade-up mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-blue-100 underline decoration-blue-100/40 underline-offset-4 transition hover:text-white hover:decoration-white"
-            style={{ animationDelay: "200ms" }}
-          >
-            Hiring for Netlink Group? Recruiter login &rarr;
-          </button>
-          <p className="mt-2 text-sm text-blue-100">
+          <p className="mt-6 text-sm text-blue-100">
             Already applied?{" "}
             <a href="/candidate" className="font-medium text-white underline underline-offset-4">
               Track your application
@@ -179,6 +171,16 @@ export function JobsListing({ onRecruiterClick }: { onRecruiterClick: () => void
           </div>
         )}
       </div>
+
+      <footer className="border-t border-border py-6 text-center">
+        <button
+          type="button"
+          onClick={onRecruiterClick}
+          className="text-xs text-muted-foreground/70 transition hover:text-muted-foreground hover:underline"
+        >
+          Recruiter login
+        </button>
+      </footer>
     </div>
   );
 }

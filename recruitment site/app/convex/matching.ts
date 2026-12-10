@@ -1,4 +1,5 @@
 import { ConvexError, v } from "convex/values";
+import { getAuthUserId } from "@convex-dev/auth/server";
 import { action, env } from "./_generated/server";
 import { internal } from "./_generated/api";
 
@@ -85,6 +86,8 @@ export const scoreCandidates = action({
   args: { jobId: v.id("jobs") },
   returns: v.object({ scored: v.number(), skipped: v.number() }),
   handler: async (ctx, args): Promise<{ scored: number; skipped: number }> => {
+    // Calls the paid OpenAI API, so only signed-in (approved) recruiters may run it.
+    if ((await getAuthUserId(ctx)) === null) throw new ConvexError("Must be signed in.");
     const job = await ctx.runQuery(internal.jobs.getForMatching, { jobId: args.jobId });
     if (job === null) {
       throw new ConvexError("Job not found.");

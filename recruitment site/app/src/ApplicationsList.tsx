@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Link } from "@/lib/Link";
 import { navigate, useSearchParam } from "@/lib/router";
+import { jobLabel } from "@/lib/jobLabel";
 import { ACTION_CARDS, ActionKey, STAGE_LABEL, tzOffsetMinutes } from "@/lib/labels";
 
 const PAGE_SIZE = 25;
@@ -107,7 +108,7 @@ export function ApplicationsList() {
             <option value="">All jobs</option>
             {jobs?.map((j) => (
               <option key={j._id} value={j._id}>
-                {j.title}
+                {jobLabel(j)}
               </option>
             ))}
           </select>

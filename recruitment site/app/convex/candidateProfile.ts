@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { resolveRejected } from "./applicationStage";
 import { escapeHtml, layout, queueEmail, siteUrl } from "./email";
+import { withClientName } from "./jobs";
 import { scoreOneCandidate } from "./matching";
 
 // Chat opens once a candidate has been shortlisted for any job (and stays
@@ -95,6 +96,8 @@ export const listInviteJobs = query({
         jobId: job._id,
         title: job.title,
         location: job.location,
+        clientName: (await withClientName(ctx, job)).clientName,
+        postedAt: job._creationTime,
         hasRequirements:
           (job.mustHaveRequirements?.length ?? 0) > 0 || (job.niceToHaveRequirements?.length ?? 0) > 0,
         score: score?.score ?? null,
@@ -152,6 +155,8 @@ export const saveJobScore = internalMutation({
 export const scoreForJob = action({
   args: { candidateId: v.id("candidates"), jobId: v.id("jobs") },
   handler: async (ctx, args): Promise<number> => {
+    // Calls the paid OpenAI API, so only signed-in (approved) recruiters may run it.
+    if ((await getAuthUserId(ctx)) === null) throw new ConvexError("Must be signed in.");
     const data = await ctx.runQuery(internal.candidateProfile.getForJobScore, args);
     if (data === null) throw new ConvexError("Candidate or job not found.");
     if (!data.candidate.parsed) throw new ConvexError("Parse this candidate's resume first.");

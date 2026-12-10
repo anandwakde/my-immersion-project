@@ -1,6 +1,39 @@
 import { ConvexError, v } from "convex/values";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { getAuthUserId } from "@convex-dev/auth/server";
+import type { Doc } from "./_generated/dataModel";
+import type { QueryCtx } from "./_generated/server";
+
+// Recruiter screens show "Title — Client · posted date" so repeat vacancies
+// (same title, different client or month) can be told apart.
+export async function withClientName(ctx: QueryCtx, job: Doc<"jobs">) {
+  const client = job.clientId ? await ctx.db.get("clients", job.clientId) : null;
+  return { ...job, clientName: client?.name ?? null };
+}
+// What anonymous visitors (the public job board and job pages) may see: the
+// posting itself, never the internal tracker data — client, owner,
+// follow-ups, priority are confidential to signed-in recruiters.
+function publicJob(job: Doc<"jobs">) {
+  const {
+    clientId: _clientId,
+    reqStatus: _reqStatus,
+    ownerId: _ownerId,
+    followUpDate: _followUpDate,
+    receivedOn: _receivedOn,
+    positions: _positions,
+    priority: _priority,
+    trackerUpdatedAt: _trackerUpdatedAt,
+    followUpRemindedFor: _followUpRemindedFor,
+    createdBy: _createdBy,
+    ...rest
+  } = job;
+  return rest;
+}
+
+export async function jobDisplayTitle(ctx: QueryCtx, job: Doc<"jobs">) {
+  const { clientName } = await withClientName(ctx, job);
+  return clientName ? `${job.title} — ${clientName}` : job.title;
+}
 
 function slugify(title: string): string {
   return (
@@ -23,11 +56,15 @@ export const create = mutation({
     description: v.string(),
     responsibilities: v.array(v.string()),
     skills: v.array(v.string()),
+    clientId: v.optional(v.id("clients")),
   },
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
     if (userId === null) {
       throw new Error("Must be signed in to create a job");
+    }
+    if (args.clientId && (await ctx.db.get("clients", args.clientId)) === null) {
+      throw new ConvexError("That client no longer exists.");
     }
     const slug = slugify(args.title);
     const jobId = await ctx.db.insert("jobs", {
@@ -52,7 +89,8 @@ export const listAll = query({
     if (userId === null) {
       return [];
     }
-    return await ctx.db.query("jobs").order("desc").take(200);
+    const jobs = await ctx.db.query("jobs").order("desc").take(200);
+    return await Promise.all(jobs.map((job) => withClientName(ctx, job)));
   },
 });
 
@@ -60,7 +98,7 @@ export const listPublished = query({
   args: {},
   handler: async (ctx) => {
     const jobs = await ctx.db.query("jobs").order("desc").take(100);
-    return jobs.filter((job) => job.status === "published");
+    return jobs.filter((job) => job.status === "published").map(publicJob);
   },
 });
 
@@ -76,7 +114,8 @@ export const get = query({
       return null;
     }
     const jobId = ctx.db.normalizeId("jobs", args.jobId);
-    return jobId === null ? null : await ctx.db.get("jobs", jobId);
+    const job = jobId === null ? null : await ctx.db.get("jobs", jobId);
+    return job === null ? null : await withClientName(ctx, job);
   },
 });
 
@@ -109,7 +148,7 @@ export const getBySlug = query({
     if (job === null || job.status !== "published") {
       return null;
     }
-    return job;
+    return publicJob(job);
   },
 });
 

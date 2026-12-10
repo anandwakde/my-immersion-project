@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { CandidateProfile } from "@/CandidateProfile";
 import { Link } from "@/lib/Link";
 import { STAGE_LABEL } from "@/lib/labels";
+import { postedDate } from "@/lib/jobLabel";
 import { errorMessage } from "@/lib/errors";
 
 function InviteDialog({
@@ -87,7 +88,11 @@ function InviteDialog({
                       />
                       <span>
                         <span className="font-medium text-foreground">{job.title}</span>
-                        <span className="text-muted-foreground"> · {job.location}</span>
+                        {job.clientName && <span className="text-foreground"> — {job.clientName}</span>}
+                        <span className="text-muted-foreground">
+                          {" "}
+                          · {job.location} · posted {postedDate(job.postedAt)}
+                        </span>
                         {job.alreadyInvited && <span className="ml-1 text-xs text-muted-foreground">(invited before)</span>}
                       </span>
                     </span>

@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { query, QueryCtx } from "./_generated/server";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { Doc, Id } from "./_generated/dataModel";
+import { jobDisplayTitle } from "./jobs";
 import { STAGES } from "./applicationStage";
 
 // A candidate flagged as stalled hasn't moved stage (or been created, if it
@@ -55,7 +56,8 @@ type Row = {
 // action categories each application falls into.
 async function loadRows(ctx: QueryCtx, now: number, tzOffsetMinutes: number): Promise<Row[]> {
   const jobs = await ctx.db.query("jobs").take(200);
-  const jobTitleById = new Map<Id<"jobs">, string>(jobs.map((j) => [j._id, j.title]));
+  const jobTitleById = new Map<Id<"jobs">, string>();
+  for (const j of jobs) jobTitleById.set(j._id, await jobDisplayTitle(ctx, j));
   const shareLinks = await ctx.db.query("shareLinks").take(500);
   const jobsWithShareLink = new Set(shareLinks.map((l) => l.jobId));
   const matches = await ctx.db.query("matches").take(MAX_APPLICATIONS);

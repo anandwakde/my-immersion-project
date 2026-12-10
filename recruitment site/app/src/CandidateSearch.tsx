@@ -4,6 +4,7 @@ import { Link } from "@/lib/Link";
 import { api } from "../convex/_generated/api";
 import { Id } from "../convex/_generated/dataModel";
 import { Input } from "@/components/ui/input";
+import { jobLabel } from "@/lib/jobLabel";
 import { Label } from "@/components/ui/label";
 
 type MatchBucket = "strong" | "medium" | "weak";
@@ -144,7 +145,7 @@ export function CandidateSearch() {
               <option value="">Any</option>
               {jobs?.map((job) => (
                 <option key={job._id} value={job._id}>
-                  {job.title}
+                  {jobLabel(job)}
                 </option>
               ))}
             </select>

@@ -9,6 +9,7 @@ import { Link } from "@/lib/Link";
 import { navigate, useSearchParam } from "@/lib/router";
 import { errorMessage } from "@/lib/errors";
 import { STAGE_LABEL } from "@/lib/labels";
+import { postedDate } from "@/lib/jobLabel";
 
 // Requirement tracker: every job is a client requirement with a status,
 // owner and next follow-up date. Shared by the whole team — any change shows
@@ -114,13 +115,10 @@ export function TrackerBoard() {
   const update = useMutation(api.tracker.updateTracking);
   const { save, banner } = useSaver();
 
-  // Strictly one of the named owners is always selected: the one in the
-  // address, else yourself, else the first. Jobs nobody owns yet show in
-  // every owner's view (flagged "No owner") so they can't be missed.
-  const ownerFilter =
-    recruiters?.find((r) => r._id === ownerParam)?._id ?? recruiters?.find((r) => r.isMe)?._id ?? recruiters?.[0]?._id ?? "";
+  // Shows every owner's requirements unless one owner is picked explicitly.
+  const ownerFilter = recruiters?.find((r) => r._id === ownerParam)?._id ?? "";
   const mineOrUnowned = useMemo(
-    () => (rows ?? []).filter((r) => !ownerFilter || r.ownerId === ownerFilter || r.ownerId === null),
+    () => (rows ?? []).filter((r) => !ownerFilter || r.ownerId === ownerFilter),
     [rows, ownerFilter],
   );
 
@@ -219,6 +217,7 @@ export function TrackerBoard() {
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-medium">Owner</span>
           <select className={selectClass} value={ownerFilter} onChange={(e) => setParam("owner", e.target.value || null)}>
+            <option value="">All owners</option>
             {recruiters?.map((r) => (
               <option key={r._id} value={r._id}>
                 {r.name}
@@ -263,6 +262,7 @@ export function TrackerBoard() {
                       <p className="text-sm text-muted-foreground">
                         {r.clientName ?? <span className="italic">Client not set</span>}
                         {r.positions ? ` · ${r.positions} position${r.positions === 1 ? "" : "s"}` : ""}
+                        {` · posted ${postedDate(r.postedAt)}`}
                         {r.receivedOn ? ` · received ${prettyDate(r.receivedOn)}` : ""}
                       </p>
                     </div>
@@ -402,6 +402,71 @@ function ClientPicker({ jobId, clientId, save }: { jobId: Id<"jobs">; clientId: 
       }}
     >
       <option value="">Client not set</option>
+      {clients?.map((c) => (
+        <option key={c._id} value={c._id}>
+          {c.name}
+        </option>
+      ))}
+      <option value="__new">+ Add a new client…</option>
+    </select>
+  );
+}
+
+// A client dropdown with "+ Add a new client…". Calls onChange with the
+// chosen (or newly created) client's id, or "" for none.
+export function ClientChooser({ id, value, onChange }: { id?: string; value: string; onChange: (clientId: string) => void }) {
+  const clients = useQuery(api.tracker.listClients);
+  const createClient = useMutation(api.tracker.createClient);
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  if (adding) {
+    const add = () => {
+      setError(null);
+      createClient({ name })
+        .then((newId) => {
+          onChange(newId);
+          setAdding(false);
+          setName("");
+        })
+        .catch((err) => setError(errorMessage(err, "Couldn't add the client.")));
+    };
+    return (
+      <div>
+        <div className="flex gap-2">
+          <Input
+            id={id}
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                if (name.trim().length >= 2) add();
+              }
+            }}
+            placeholder="Client company name"
+          />
+          <Button type="button" size="sm" disabled={name.trim().length < 2} onClick={add}>
+            Add
+          </Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => setAdding(false)}>
+            Cancel
+          </Button>
+        </div>
+        {error && <p className="mt-1 text-sm text-destructive">{error}</p>}
+      </div>
+    );
+  }
+  return (
+    <select
+      id={id}
+      className={`${selectClass} w-full`}
+      value={value}
+      onChange={(e) => (e.target.value === "__new" ? setAdding(true) : onChange(e.target.value))}
+    >
+      <option value="">Choose client…</option>
       {clients?.map((c) => (
         <option key={c._id} value={c._id}>
           {c.name}
@@ -574,7 +639,8 @@ export function TrackerJob({ jobId: rawId }: { jobId: string }) {
           </span>
         </div>
         <p className="mt-1 text-sm text-muted-foreground">
-          {data.clientName ?? "Client not set"} · {data.location} · on the website: {data.websiteStatus} ·{" "}
+          {data.clientName ?? "Client not set"} · {data.location} · posted {postedDate(data.postedAt)} · on the website:{" "}
+          {data.websiteStatus} ·{" "}
           <Link href={`/recruiter/jobs/${jobId}`} className="font-medium text-primary hover:underline">
             All applicants for this job
           </Link>

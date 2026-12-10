@@ -1,7 +1,5 @@
 import { useAuthActions } from "@convex-dev/auth/react";
-import { useConvex } from "convex/react";
 import { useState } from "react";
-import { api } from "../convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -47,7 +45,6 @@ function ForgotPasswordRequestForm({
   onCodeSent: (email: string) => void;
 }) {
   const { signIn } = useAuthActions();
-  const convex = useConvex();
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -70,18 +67,11 @@ function ForgotPasswordRequestForm({
           const email = String(formData.get("email")).trim();
           formData.set("email", email);
           formData.set("flow", "reset");
-          // Convex Auth's own "no such account" error is hidden on
-          // production, so check first and say it plainly.
-          convex
-            .query(api.recruiterAuth.isEmailRegistered, { email })
-            .then((registered) => {
-              if (!registered) {
-                setError("There's no recruiter account with this email on this site. Check the spelling, or sign up first.");
-                return;
-              }
-              return signIn("password", formData).then(() => onCodeSent(email));
-            })
-            .catch(() => setError("Couldn't send a reset code. Please try again in a minute."))
+          // Deliberately the same result whether or not the account exists,
+          // so this form can't be used to find out who has a recruiter login.
+          signIn("password", formData)
+            .catch(() => undefined)
+            .then(() => onCodeSent(email))
             .finally(() => setSubmitting(false));
         }}
       >
@@ -112,7 +102,7 @@ function ResetPasswordForm({ email, onBack }: { email: string; onBack: () => voi
 
       <h1 className="text-3xl font-extrabold tracking-tight text-foreground">Enter your code</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        We sent a code to <span className="font-medium text-foreground">{email}</span>. It expires in 15
+        If <span className="font-medium text-foreground">{email}</span> has a recruiter account, we've sent it a code. It expires in 15
         minutes.
       </p>
 
@@ -198,11 +188,9 @@ function PendingApprovalScreen({ onBackToJobs }: { onBackToJobs: () => void }) {
 
 export function SignIn({ onBackToJobs }: { onBackToJobs: () => void }) {
   const { signIn } = useAuthActions();
-  const convex = useConvex();
   const [flow, setFlow] = useState<"signIn" | "signUp">("signIn");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [emailTaken, setEmailTaken] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [pending, setPending] = useState(false);
@@ -245,10 +233,8 @@ export function SignIn({ onBackToJobs }: { onBackToJobs: () => void }) {
         onSubmit={(e) => {
           e.preventDefault();
           setError(null);
-          setEmailTaken(false);
           const formData = new FormData(e.currentTarget);
           formData.set("flow", flow);
-          const email = String(formData.get("email") ?? "").trim();
 
           if (flow === "signUp") {
             if (!meetsPasswordRules(password)) {
@@ -262,18 +248,7 @@ export function SignIn({ onBackToJobs }: { onBackToJobs: () => void }) {
           }
 
           setSubmitting(true);
-          const checkEmail =
-            flow === "signUp"
-              ? convex.query(api.recruiterAuth.isEmailRegistered, { email }).catch(() => false)
-              : Promise.resolve(false);
-          checkEmail
-            .then((taken) => {
-              if (taken) {
-                setEmailTaken(true);
-                return;
-              }
-              return signIn("password", formData);
-            })
+          signIn("password", formData)
             .catch((err) => {
               if (isPendingApproval(err)) {
                 setPending(true);
@@ -332,21 +307,6 @@ export function SignIn({ onBackToJobs }: { onBackToJobs: () => void }) {
         )}
 
         {error && <p className="text-sm text-destructive">{error}</p>}
-        {emailTaken && (
-          <p className="text-sm text-destructive">
-            This email is already registered.{" "}
-            <button
-              type="button"
-              className="font-medium underline underline-offset-4"
-              onClick={() => {
-                setEmailTaken(false);
-                setFlow("signIn");
-              }}
-            >
-              Sign in instead
-            </button>
-          </p>
-        )}
 
         <Button type="submit" disabled={submitting}>
           {submitting ? (flow === "signIn" ? "Signing in..." : "Creating account...") : flow === "signIn" ? "Sign in" : "Sign up"}
@@ -359,7 +319,6 @@ export function SignIn({ onBackToJobs }: { onBackToJobs: () => void }) {
           className="text-sm text-muted-foreground underline underline-offset-4"
           onClick={() => {
             setError(null);
-            setEmailTaken(false);
             setConfirmPassword("");
             setFlow(flow === "signIn" ? "signUp" : "signIn");
           }}

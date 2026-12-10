@@ -10,11 +10,15 @@ import { EditJobDialog } from "@/EditJobDialog";
 import { navigate, useSearchParam } from "@/lib/router";
 import { Link } from "@/lib/Link";
 import { linesToList, skillsToList } from "@/lib/listFields";
+import { postedDate } from "@/lib/jobLabel";
+import { ClientChooser } from "@/Tracker";
+import type { Id } from "../convex/_generated/dataModel";
 
 export function PostJob() {
   const createJob = useMutation(api.jobs.create);
 
   const [title, setTitle] = useState("");
+  const [clientId, setClientId] = useState("");
   const [location, setLocation] = useState("");
   const [experience, setExperience] = useState("");
   const [salary, setSalary] = useState("");
@@ -49,10 +53,12 @@ export function PostJob() {
             description,
             responsibilities: linesToList(responsibilities),
             skills: skillsToList(skills),
+            clientId: (clientId || undefined) as Id<"clients"> | undefined,
           })
             .then(({ slug }) => {
               setLastPublishedUrl(`${publicOrigin}/jobs/${slug}`);
               setTitle("");
+              setClientId("");
               setLocation("");
               setExperience("");
               setSalary("");
@@ -67,6 +73,10 @@ export function PostJob() {
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="title">Job title</Label>
           <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} required />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="client">Client (only your team sees this)</Label>
+          <ClientChooser id="client" value={clientId} onChange={setClientId} />
         </div>
         <div className="grid grid-cols-2 gap-4">
           <div className="flex flex-col gap-1.5">
@@ -200,7 +210,7 @@ const STATUS_BADGE: Record<string, string> = {
   draft: "Draft",
 };
 
-function JobListItem({ job }: { job: Doc<"jobs"> }) {
+function JobListItem({ job }: { job: Doc<"jobs"> & { clientName: string | null } }) {
   const setVisibility = useMutation(api.jobs.setVisibility);
   const removeJob = useMutation(api.jobs.remove);
   const [updatingStatus, setUpdatingStatus] = useState(false);
@@ -231,6 +241,9 @@ function JobListItem({ job }: { job: Doc<"jobs"> }) {
             {STATUS_BADGE[job.status] ?? job.status}
           </span>
         </div>
+        <p className="w-full text-xs text-muted-foreground sm:order-last">
+          {job.clientName ?? <span className="italic">Client not set</span>} · posted {postedDate(job._creationTime)}
+        </p>
         <div className="flex shrink-0 gap-2">
           <Button variant="outline" size="sm" onClick={() => navigate(`/recruiter/jobs/${job._id}`)}>
             View applications
