@@ -4,6 +4,7 @@ import { api } from "../convex/_generated/api";
 import { Link } from "@/lib/Link";
 import { ACTION_CARDS, STAGE_LABEL, tzOffsetMinutes } from "@/lib/labels";
 import { TrackerDashboardCard } from "@/Tracker";
+import { OutreachDashboardCard } from "@/Outreach";
 
 function KpiCard({ label, value }: { label: string; value: number }) {
   return (
@@ -43,6 +44,7 @@ export function RecruiterDashboard() {
       </div>
 
       <TrackerDashboardCard />
+      <OutreachDashboardCard />
 
       <section aria-labelledby="action-required">
         <div className="flex items-baseline justify-between gap-3">

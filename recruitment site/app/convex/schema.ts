@@ -1,6 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { authTables } from "@convex-dev/auth/server";
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 
 export const REQ_STATUSES = [
   "new",
@@ -22,6 +22,29 @@ export const reqStatusValidator = v.union(
   v.literal("filled"),
   v.literal("closed"),
   v.literal("cancelled"),
+);
+
+// New-business outreach (see outreach.ts): companies we approach to ask
+// whether they have hiring needs. Separate from `clients`; a won prospect
+// gets a matching `clients` row so its requirements flow into the tracker.
+export const prospectStageValidator = v.union(
+  v.literal("to_contact"),
+  v.literal("contacted"),
+  v.literal("replied"),
+  v.literal("meeting"),
+  v.literal("proposal"),
+  v.literal("won"),
+  v.literal("lost"),
+  v.literal("not_now"),
+);
+export type ProspectStage = Infer<typeof prospectStageValidator>;
+
+export const touchKindValidator = v.union(
+  v.literal("email"),
+  v.literal("call"),
+  v.literal("linkedin"),
+  v.literal("meeting"),
+  v.literal("other"),
 );
 
 export default defineSchema({
@@ -301,6 +324,79 @@ export default defineSchema({
   }).index("by_nameKey", ["nameKey"]),
 
   // Requirement tracker history: status changes, notes, candidates sent.
+  prospects: defineTable({
+    name: v.string(),
+    nameKey: v.string(), // lowercased, single-spaced — for de-duplication
+    industry: v.optional(v.string()),
+    location: v.optional(v.string()),
+    size: v.optional(v.string()),
+    website: v.optional(v.string()),
+    source: v.optional(v.string()), // how we found them: LinkedIn, referral…
+    hiringNeeds: v.optional(v.string()),
+    priority: v.union(v.literal("high"), v.literal("normal")),
+    stage: prospectStageValidator,
+    ownerId: v.optional(v.id("users")),
+    followUpDate: v.optional(v.string()), // "YYYY-MM-DD"
+    followUpRemindedFor: v.optional(v.string()),
+    lastTouchedAt: v.optional(v.number()), // last logged email/call/etc.
+    lostReason: v.optional(v.string()),
+    notes: v.optional(v.string()), // the one free-text box on the simple list
+    clientId: v.optional(v.id("clients")), // set when won
+    createdBy: v.optional(v.id("users")),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_nameKey", ["nameKey"]),
+
+  prospectContacts: defineTable({
+    prospectId: v.id("prospects"),
+    name: v.string(),
+    title: v.optional(v.string()),
+    email: v.optional(v.string()),
+    phone: v.optional(v.string()),
+    linkedin: v.optional(v.string()),
+    isPrimary: v.boolean(),
+    createdAt: v.number(),
+    // "Check contacts": a web search on the person, read by AI.
+    lookupStatus: v.optional(
+      v.union(
+        v.literal("queued"),
+        v.literal("running"),
+        v.literal("current"), // still at the company, as far as search shows
+        v.literal("left"), // search shows them somewhere else now
+        v.literal("not_found"),
+        v.literal("skipped"), // shared inbox like hr@ — nobody to look up
+        v.literal("error"),
+      ),
+    ),
+    lookupTitle: v.optional(v.string()),
+    lookupLevel: v.optional(v.union(v.literal("decision_maker"), v.literal("other"), v.literal("unknown"))),
+    lookupSummary: v.optional(v.string()),
+    lookupSource: v.optional(v.string()),
+    lookedUpAt: v.optional(v.number()),
+  })
+    .index("by_prospectId", ["prospectId"])
+    .index("by_lookupStatus", ["lookupStatus"]),
+
+  prospectActivity: defineTable({
+    prospectId: v.id("prospects"),
+    userId: v.optional(v.id("users")), // absent = done by the system
+    kind: v.union(v.literal("change"), v.literal("note"), v.literal("touch")),
+    touchKind: v.optional(touchKindValidator), // when kind = "touch"
+    toStage: v.optional(prospectStageValidator), // when the stage changed
+    text: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_prospectId_and_createdAt", ["prospectId", "createdAt"])
+    .index("by_createdAt", ["createdAt"]),
+
+  outreachTemplates: defineTable({
+    name: v.string(),
+    subject: v.string(),
+    body: v.string(),
+    updatedBy: v.optional(v.id("users")),
+    updatedAt: v.number(),
+  }),
+
   jobActivity: defineTable({
     jobId: v.id("jobs"),
     userId: v.optional(v.id("users")), // absent = done by the system

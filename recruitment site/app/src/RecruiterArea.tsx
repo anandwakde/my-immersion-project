@@ -10,6 +10,7 @@ import { ApplicationsList } from "@/ApplicationsList";
 import { CandidateProfilePage } from "@/CandidateProfilePage";
 import { EmailLog } from "@/EmailLog";
 import { TrackerBoard, TrackerJob } from "@/Tracker";
+import { OutreachCompany, OutreachHome, OutreachImport, OutreachSimple, OutreachTemplates } from "@/Outreach";
 import { navigate } from "@/lib/router";
 import { jobLabel } from "@/lib/jobLabel";
 import { Link } from "@/lib/Link";
@@ -26,11 +27,14 @@ import { Link } from "@/lib/Link";
 //   /recruiter/emails                           Email log
 //   /recruiter/tracker[?view=…&client=…&owner=…] Requirement tracker
 //   /recruiter/tracker/:jobId                   One requirement's tracking
+//   /recruiter/outreach[?view=…&owner=…]         New business outreach
+//   /recruiter/outreach/templates|import|:id     Templates, import, one company
 
 const TABS = [
   { href: "/recruiter", label: "Dashboard" },
   { href: "/recruiter/post", label: "Post a Job" },
   { href: "/recruiter/tracker", label: "Tracker" },
+  { href: "/recruiter/outreach", label: "Outreach" },
   { href: "/recruiter/jobs", label: "All Jobs" },
   { href: "/recruiter/candidates", label: "Candidates" },
   { href: "/recruiter/applications", label: "Applications" },
@@ -41,6 +45,7 @@ function activeTab(pathname: string): string {
   if (pathname.startsWith("/recruiter/jobs")) return "/recruiter/jobs";
   if (pathname.startsWith("/recruiter/candidates")) return "/recruiter/candidates";
   if (pathname.startsWith("/recruiter/tracker")) return "/recruiter/tracker";
+  if (pathname.startsWith("/recruiter/outreach")) return "/recruiter/outreach";
   return TABS.some((t) => t.href === pathname) ? pathname : "/recruiter";
 }
 
@@ -98,6 +103,11 @@ function Screen({ pathname }: { pathname: string }) {
   if (pathname === "/recruiter/tracker") return <TrackerBoard />;
   const trackerMatch = pathname.match(/^\/recruiter\/tracker\/([^/]+)$/);
   if (trackerMatch) return <TrackerJob key={pathname} jobId={trackerMatch[1]} />;
+  if (pathname === "/recruiter/outreach") return new URLSearchParams(window.location.search).get("view") ? <OutreachHome /> : <OutreachSimple />;
+  if (pathname === "/recruiter/outreach/templates") return <OutreachTemplates />;
+  if (pathname === "/recruiter/outreach/import") return <OutreachImport />;
+  const outreachMatch = pathname.match(/^\/recruiter\/outreach\/([^/]+)$/);
+  if (outreachMatch) return <OutreachCompany key={pathname} prospectId={outreachMatch[1]} />;
   const candidateMatch = pathname.match(/^\/recruiter\/candidates\/([^/]+)$/);
   if (candidateMatch) return <CandidateProfilePage key={pathname} candidateId={candidateMatch[1]} />;
 

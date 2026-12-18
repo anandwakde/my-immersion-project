@@ -28,26 +28,26 @@ const STALE_DAYS = 7; // no update on the requirement for this long
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-function isRealDate(s: string) {
+export function isRealDate(s: string) {
   if (!DATE_RE.test(s)) return false;
   const d = new Date(`${s}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
-function checkDate(s: string, what: string) {
+export function checkDate(s: string, what: string) {
   if (!isRealDate(s)) throw new ConvexError(`${what}: pick a real date.`);
 }
 // Today's date in India, for the server-side reminder sweep.
-function indiaToday(now = Date.now()) {
+export function indiaToday(now = Date.now()) {
   return new Date(now + 330 * 60_000).toISOString().slice(0, 10);
 }
 function daysBetween(from: string, to: string) {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
 }
-function prettyDate(s: string) {
+export function prettyDate(s: string) {
   return new Date(`${s}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 }
 
-async function requireRecruiter(ctx: QueryCtx | MutationCtx): Promise<Id<"users">> {
+export async function requireRecruiter(ctx: QueryCtx | MutationCtx): Promise<Id<"users">> {
   const userId = await getAuthUserId(ctx);
   if (userId === null) throw new ConvexError("Please sign in.");
   const profile = await ctx.db
@@ -58,7 +58,7 @@ async function requireRecruiter(ctx: QueryCtx | MutationCtx): Promise<Id<"users"
   return userId;
 }
 
-function userLabel(user: Doc<"users"> | null) {
+export function userLabel(user: Doc<"users"> | null) {
   return user?.name?.trim() || user?.email || "Unknown";
 }
 
@@ -214,7 +214,7 @@ export const listClients = query({
 // The people who can own requirements: approved recruiter accounts that have
 // a display name set (via setRecruiterName). Accounts without a name — the
 // shared admin inbox, test accounts — stay able to sign in but aren't owners.
-async function trackerPeople(ctx: QueryCtx | MutationCtx) {
+export async function trackerPeople(ctx: QueryCtx | MutationCtx) {
   const out: Doc<"users">[] = [];
   for (const user of await ctx.db.query("users").take(200)) {
     if (!user.name?.trim()) continue;
@@ -315,7 +315,7 @@ export const detail = query({
 
 // ---------- Mutations ----------
 
-function cleanName(s: string) {
+export function cleanName(s: string) {
   return s.trim().replace(/\s+/g, " ");
 }
 

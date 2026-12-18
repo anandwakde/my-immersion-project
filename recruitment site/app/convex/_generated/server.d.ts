@@ -34,6 +34,7 @@ type Env = {
   readonly EMAIL_MODE: string | undefined;
   readonly OPENAI_API_KEY: string | undefined;
   readonly RESEND_API_KEY: string | undefined;
+  readonly SERPER_API_KEY: string | undefined;
   readonly SITE_URL: string | undefined;
 };
 
