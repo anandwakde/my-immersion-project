@@ -375,6 +375,7 @@ export default defineSchema({
     lookedUpAt: v.optional(v.number()),
   })
     .index("by_prospectId", ["prospectId"])
+    .index("by_email", ["email"])
     .index("by_lookupStatus", ["lookupStatus"]),
 
   prospectActivity: defineTable({
@@ -410,6 +411,7 @@ export default defineSchema({
 
   // One row per weekly run: what it looked at and what it spent.
   prospectingRuns: defineTable({
+    bankLimit: v.optional(v.number()), // set for small test runs
     startedAt: v.number(),
     banksChecked: v.number(),
     banksFoundNew: v.number(),

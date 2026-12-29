@@ -80,8 +80,10 @@ function settings() {
     .map((c) => c.trim().toUpperCase())
     .filter((c) => c.length === 2 && c !== "IN");
   return {
-    banksPerWeek: numberSetting(env.PROSPECTING_BANKS_PER_WEEK, 10, 50),
-    maxCredits: numberSetting(env.PROSPECTING_MAX_CREDITS, 80, 500),
+    banksPerWeek: numberSetting(env.PROSPECTING_BANKS_PER_WEEK, 30, 50),
+    // Firecrawl's free plan gives 1,000 credits a month. Even a month with
+    // five Mondays stays under it: 5 x 180 = 900.
+    maxCredits: numberSetting(env.PROSPECTING_MAX_CREDITS, 180, 190),
     paused: env.PROSPECTING_PAUSED === "1",
     countries: countries.length > 0 ? countries : Object.keys(COUNTRIES),
   };
@@ -94,11 +96,19 @@ type CallResult = { data: any; credits: number };
 async function firecrawl(provider: string, capability: string, options: Record<string, unknown>): Promise<CallResult> {
   const key = env.FIRECRAWL_API_KEY;
   if (!key) throw new Error("FIRECRAWL_API_KEY isn't set.");
-  const res = await fetch(FIRECRAWL_URL, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ provider, capability, options }),
-  });
+  const send = () =>
+    fetch(FIRECRAWL_URL, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ provider, capability, options }),
+    });
+  let res = await send();
+  // The free plan allows few requests a minute: wait and try again.
+  for (let i = 0; i < 2 && res.status === 429; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 30_000));
+    res = await send();
+  }
+  if (res.status === 429) throw new Error(`Firecrawl ${capability}: 429 too many requests`);
   const body: any = await res.json().catch(() => null);
   if (!res.ok || body?.success === false) {
     const why = body?.error ?? body?.message ?? `HTTP ${res.status}`;
@@ -120,9 +130,10 @@ export const weeklyStart = internalMutation({
   handler: async (ctx) => {
     const s = settings();
     if (s.paused || !env.FIRECRAWL_API_KEY) return null;
-    // Never two runs at once, and never more than one a week.
+    // Never two runs at once. (The cron itself is weekly; a small test run
+    // earlier in the week must not cancel Monday's.)
     const last = await ctx.db.query("prospectingRuns").withIndex("by_startedAt").order("desc").first();
-    if (last && Date.now() - last.startedAt < 6 * 24 * 60 * 60 * 1000) return null;
+    if (last && Date.now() - last.startedAt < 12 * 60 * 60 * 1000) return null;
     const runId = await ctx.db.insert("prospectingRuns", {
       startedAt: Date.now(),
       banksChecked: 0,
@@ -140,15 +151,16 @@ export const weeklyStart = internalMutation({
 // ---------- Find new banks when the waiting list is short ----------
 
 export const refill = internalAction({
-  args: { runId: v.id("prospectingRuns") },
-  handler: async (ctx, { runId }) => {
+  args: { runId: v.id("prospectingRuns"), banks: v.optional(v.number()) },
+  handler: async (ctx, { runId, banks: limit }) => {
     const s = settings();
+    const wanted = Math.min(limit ?? s.banksPerWeek, s.banksPerWeek);
     let waiting: number = await ctx.runQuery(internal.prospecting.waitingCount, {});
     let credits = 0;
     let found = 0;
     const tried: string[] = [];
     // Up to 4 country pages a week, 10 banks a page (1 credit per bank).
-    for (let i = 0; i < 4 && waiting < s.banksPerWeek && credits + 10 <= s.maxCredits / 3; i++) {
+    for (let i = 0; i < 4 && waiting < wanted && credits + 10 <= s.maxCredits / 3; i++) {
       const next = await ctx.runQuery(internal.prospecting.nextCountry, { countries: s.countries });
       if (!next) break;
       tried.push(next.country);
@@ -283,6 +295,17 @@ export const runStatus = internalQuery({
   },
 });
 
+export const alreadyDone = internalQuery({
+  args: { linkedinUrl: v.string() },
+  handler: async (ctx, { linkedinUrl }) => {
+    const same = await ctx.db
+      .query("prospectTargets")
+      .withIndex("by_linkedinUrl", (q) => q.eq("linkedinUrl", linkedinUrl))
+      .take(20);
+    return same.some((t) => t.status === "done");
+  },
+});
+
 type Found = { name: string; title: string; email: string; linkedin: string };
 
 export const step = internalAction({
@@ -291,8 +314,9 @@ export const step = internalAction({
     const s = settings();
     const { run, next } = await ctx.runQuery(internal.prospecting.runStatus, { runId });
     if (!run) return;
+    const wanted = Math.min(run.bankLimit ?? s.banksPerWeek, s.banksPerWeek);
     const outOfBudget = run.creditsUsed + WORST_CASE_PER_BANK > s.maxCredits;
-    if (!next || s.paused || run.banksChecked >= s.banksPerWeek || outOfBudget) {
+    if (!next || s.paused || run.banksChecked >= wanted || outOfBudget) {
       await ctx.runMutation(internal.prospecting.finish, { runId });
       return;
     }
@@ -308,7 +332,11 @@ export const step = internalAction({
         credits += r.credits >= 0 ? r.credits : 1;
         linkedinUrl = cleanLinkedin(r.data?.company_linkedin_url ?? r.data?.linkedin_url);
       }
-      if (linkedinUrl) {
+      // The same bank may already be done under another name.
+      const repeat: boolean = linkedinUrl
+        ? await ctx.runQuery(internal.prospecting.alreadyDone, { linkedinUrl })
+        : false;
+      if (linkedinUrl && !repeat) {
         // 2. Up to 3 payments leaders, senior titles first.
         const r = await firecrawl("blitzapi", "people/waterfall", {
           company_linkedin_url: linkedinUrl,
@@ -346,8 +374,9 @@ export const step = internalAction({
       }
     } catch (err) {
       await ctx.runMutation(internal.prospecting.noteRun, { runId, note: String(err).slice(0, 300) });
-      // A failing key or an empty account: stop for this week.
-      if (/401|402|403|credit|unauthor|payment/i.test(String(err))) {
+      // A failing key, an empty account or the speed limit: stop for this
+      // week. The bank stays on the waiting list.
+      if (/401|402|403|429|credit|unauthor|payment/i.test(String(err))) {
         await ctx.runMutation(internal.prospecting.addToRun, { runId, creditsUsed: credits });
         await ctx.runMutation(internal.prospecting.finish, { runId });
         return;
@@ -412,7 +441,13 @@ async function saveBankHelper(
     const target = await ctx.db.get("prospectTargets", args.targetId);
     if (!target) return 0;
     let added = 0;
-    if (args.contacts.length > 0) {
+    // Nobody twice: skip anyone already in outreach, under any company.
+    const contacts: Found[] = [];
+    for (const c of args.contacts) {
+      const known = await ctx.db.query("prospectContacts").withIndex("by_email", (q) => q.eq("email", c.email)).first();
+      if (!known) contacts.push(c);
+    }
+    if (contacts.length > 0) {
       const ownerId = await ownerOf(ctx);
       const now = Date.now();
       let prospect = await ctx.db
@@ -450,7 +485,7 @@ async function saveBankHelper(
           .query("prospectContacts")
           .withIndex("by_prospectId", (q) => q.eq("prospectId", prospect!._id))
           .take(200);
-        for (const c of args.contacts) {
+        for (const c of contacts) {
           const same = existing.some((x) => x.email === c.email || x.name.toLowerCase() === c.name.toLowerCase());
           if (same || existing.length + added >= 200) continue;
           await ctx.db.insert("prospectContacts", {
@@ -645,8 +680,8 @@ export const recentRuns = query({
 // Start a run now, from the command line (npx convex run
 // prospecting:runNow), ignoring the once-a-week guard.
 export const runNow = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  args: { banks: v.optional(v.number()) }, // e.g. {"banks": 1} for a small test
+  handler: async (ctx, { banks }) => {
     if (!env.FIRECRAWL_API_KEY) throw new ConvexError("FIRECRAWL_API_KEY isn't set.");
     const runId = await ctx.db.insert("prospectingRuns", {
       startedAt: Date.now(),
@@ -656,8 +691,9 @@ export const runNow = internalMutation({
       contactsAdded: 0,
       creditsUsed: 0,
       countries: [],
+      bankLimit: banks,
     });
-    await ctx.scheduler.runAfter(0, internal.prospecting.refill, { runId });
+    await ctx.scheduler.runAfter(0, internal.prospecting.refill, { runId, banks });
     return runId;
   },
 });
