@@ -30,6 +30,7 @@ import type * as netlinkConvert from "../netlinkConvert.js";
 import type * as notifications from "../notifications.js";
 import type * as outreach from "../outreach.js";
 import type * as portal from "../portal.js";
+import type * as prospecting from "../prospecting.js";
 import type * as recruiterAuth from "../recruiterAuth.js";
 import type * as redactName from "../redactName.js";
 import type * as resumeExtraction from "../resumeExtraction.js";
@@ -65,6 +66,7 @@ declare const fullApi: ApiFromModules<{
   notifications: typeof notifications;
   outreach: typeof outreach;
   portal: typeof portal;
+  prospecting: typeof prospecting;
   recruiterAuth: typeof recruiterAuth;
   redactName: typeof redactName;
   resumeExtraction: typeof resumeExtraction;

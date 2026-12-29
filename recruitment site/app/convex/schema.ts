@@ -389,6 +389,44 @@ export default defineSchema({
     .index("by_prospectId_and_createdAt", ["prospectId", "createdAt"])
     .index("by_createdAt", ["createdAt"]),
 
+  // Weekly payments prospecting: banks to look at, one row per bank, so
+  // each bank is only ever searched (and paid for) once.
+  prospectTargets: defineTable({
+    name: v.string(),
+    nameKey: v.string(),
+    country: v.string(), // ISO code, e.g. "GB"
+    countryName: v.string(),
+    domain: v.optional(v.string()),
+    linkedinUrl: v.optional(v.string()), // the bank's LinkedIn company page
+    status: v.union(v.literal("waiting"), v.literal("done")),
+    peopleFound: v.optional(v.number()),
+    contactsAdded: v.optional(v.number()),
+    checkedAt: v.optional(v.number()),
+    createdAt: v.number(),
+  })
+    .index("by_nameKey", ["nameKey"])
+    .index("by_linkedinUrl", ["linkedinUrl"])
+    .index("by_status_and_createdAt", ["status", "createdAt"]),
+
+  // One row per weekly run: what it looked at and what it spent.
+  prospectingRuns: defineTable({
+    startedAt: v.number(),
+    banksChecked: v.number(),
+    banksFoundNew: v.number(),
+    peopleFound: v.number(),
+    contactsAdded: v.number(),
+    creditsUsed: v.number(),
+    countries: v.array(v.string()),
+    note: v.optional(v.string()),
+  }).index("by_startedAt", ["startedAt"]),
+
+  // Where the bank search left off in each country (one row).
+  prospectingState: defineTable({
+    countryIndex: v.number(),
+    cursors: v.record(v.string(), v.string()), // country code → next page
+    finished: v.array(v.string()), // countries with no more banks to find
+  }),
+
   outreachTemplates: defineTable({
     name: v.string(),
     subject: v.string(),

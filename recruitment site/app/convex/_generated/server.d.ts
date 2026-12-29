@@ -32,7 +32,13 @@ type Env = {
   readonly CONVEX_SITE_URL: string;
   readonly ADMIN_EMAIL: string | undefined;
   readonly EMAIL_MODE: string | undefined;
+  readonly FIRECRAWL_API_KEY: string | undefined;
   readonly OPENAI_API_KEY: string | undefined;
+  readonly PROSPECTING_BANKS_PER_WEEK: string | undefined;
+  readonly PROSPECTING_COUNTRIES: string | undefined;
+  readonly PROSPECTING_MAX_CREDITS: string | undefined;
+  readonly PROSPECTING_OWNER_EMAIL: string | undefined;
+  readonly PROSPECTING_PAUSED: string | undefined;
   readonly RESEND_API_KEY: string | undefined;
   readonly SERPER_API_KEY: string | undefined;
   readonly SITE_URL: string | undefined;
